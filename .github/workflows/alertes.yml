@@ -75,6 +75,16 @@ jobs:
               if sym in SOCIOS:
                   found.setdefault(sym, c)
 
+          # Recherche de secours : seuls les "Fan Token" au symbole exact sont acceptés
+          for sym in [s for s in SOCIOS if s not in found]:
+              res = get("/search?query=" + sym) or {}
+              for c in res.get("coins", []):
+                  if c["symbol"].upper() == sym and "fan token" in c["name"].lower():
+                      m = get("/coins/markets?vs_currency=eur&ids=" + c["id"])
+                      if m:
+                          found[sym] = m[0]
+                      break
+
           try:
               last = json.load(open("signals.json"))
           except FileNotFoundError:
