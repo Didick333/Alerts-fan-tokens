@@ -1,0 +1,114 @@
+name: Alertes fan tokens
+on:
+  schedule:
+    - cron: "17 6,18 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: alertes
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Analyse
+        env:
+          TOPIC: ${{ secrets.NTFY_TOPIC }}
+          CG_KEY: ${{ secrets.CG_KEY }}
+          MANUEL: ${{ github.event_name == 'workflow_dispatch' }}
+        run: |
+          python3 - <<'EOF'
+          import json, os, time, datetime, urllib.request
+          SOCIOS = "GAL ATM ASR BAR PSG JUV CITY ACM AFC INTER TRA OM ARG POR NAP BENFICA ITA SPURS SPAIN AVL MENGO EFC RSO ASM SEVILLA VCF GOZ SAM BELG SAFA SFA GALO SPFC SCCP TIGRES PMO LUFC ALA LEG VERDAO VASCO CPFC YBO IBFK DZG CAI BFC FLU HASHTAG GFK FOR SACI LEV STV MFC PERSIJA UDI UCH SAN APL BUFC CHVS BAHIA RACING ATLAS PERSIB JDT OG NAVI VIT TH ALL MIBR UFC AM SAUBER".split()
+          TOPIC = os.environ["TOPIC"].strip()
+          KEY = os.environ.get("CG_KEY", "").strip()
+          PAUSE = 2 if KEY else 13
+          LABEL = {"buy": "Acheter", "sell": "Vendre ou rester dehors", "wait": "Attendre"}
+          if not TOPIC:
+              raise SystemExit("Secret NTFY_TOPIC manquant")
+
+          def notify(text):
+              req = urllib.request.Request("https://ntfy.sh/" + TOPIC + "?title=Fan%20tokens&priority=high", data=text.encode())
+              urllib.request.urlopen(req, timeout=30)
+
+          def get(path):
+              headers = {"User-Agent": "alertes-fan-tokens"}
+              if KEY:
+                  headers["x-cg-demo-api-key"] = KEY
+              for essai in range(4):
+                  time.sleep(PAUSE)
+                  try:
+                      req = urllib.request.Request("https://api.coingecko.com/api/v3" + path, headers=headers)
+                      return json.load(urllib.request.urlopen(req, timeout=30))
+                  except Exception as e:
+                      print("Erreur", e)
+                      time.sleep(60)
+              return None
+
+          def signal(a):
+              s, l = sum(a[-7:]) / 7, sum(a[-30:]) / 30
+              d = [a[i] - a[i - 1] for i in range(len(a) - 14, len(a))]
+              hausse = sum(x for x in d if x > 0)
+              total = sum(abs(x) for x in d)
+              rsi = 100 * hausse / total if total else 50
+              if s < l or rsi > 80:
+                  return "sell"
+              return "buy" if s > l and rsi < 70 else "wait"
+
+          if os.environ["MANUEL"] == "true":
+              notify("Test réussi. Analyse en cours.")
+
+          coins = []
+          for page in (1, 2, 3):
+              part = get("/coins/markets?vs_currency=eur&category=fan-token&per_page=250&page=%d" % page)
+              if part is None:
+                  raise SystemExit("CoinGecko indisponible")
+              coins += part
+              if len(part) < 250:
+                  break
+          found = {}
+          for c in coins:
+              sym = c["symbol"].upper()
+              sym = "SPAIN" if sym == "SNFT" else sym
+              if sym in SOCIOS:
+                  found.setdefault(sym, c)
+
+          try:
+              last = json.load(open("signals.json"))
+          except FileNotFoundError:
+              last = {}
+          first = not last
+          changes, lines, done = [], [], 0
+          for sym, c in found.items():
+              h = get("/coins/%s/market_chart?vs_currency=eur&days=90&interval=daily" % c["id"])
+              a = [x[1] for x in h["prices"]] if h else []
+              if len(a) < 31:
+                  continue
+              done += 1
+              k = signal(a)
+              thin = (c.get("total_volume") or 0) < 10000
+              lines.append("| %s | %.4f € | %s%s |" % (sym, a[-1], LABEL[k], " ⚠️ peu échangé" if thin else ""))
+              if not first and sym in last and last[sym] != k and k != "wait" and not (thin and k == "buy"):
+                  changes.append("%s : %s à %.4f €" % (LABEL[k], sym, a[-1]))
+              last[sym] = k
+          if not done:
+              raise SystemExit("Aucun token analysé")
+
+          if changes:
+              notify("\n".join(changes))
+          elif os.environ["MANUEL"] == "true":
+              notify("Analyse terminée : %d tokens, aucun changement." % done)
+          json.dump(last, open("signals.json", "w"))
+          date = datetime.datetime.utcnow().strftime("%d/%m/%Y %H:%M UTC")
+          missing = ", ".join(s for s in SOCIOS if s not in found)
+          open("SIGNAUX.md", "w").write("# Signaux au %s\n\nSans garantie de gain.\n\n| Token | Prix | Signal |\n|---|---|---|\n%s\n\nSans prix : %s\n" % (date, "\n".join(lines), missing))
+          EOF
+      - name: Enregistrer
+        run: |
+          git config user.name "robot"
+          git config user.email "robot@users.noreply.github.com"
+          git add signals.json SIGNAUX.md
+          git commit -m "Mise à jour des signaux"
+          git push
