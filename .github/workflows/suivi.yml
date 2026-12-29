@@ -1,0 +1,68 @@
+name: Suivi du portefeuille
+on:
+  workflow_run:
+    workflows: ["Alertes fan tokens"]
+    types: [completed]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: suivi
+jobs:
+  suivi:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Calcul
+        run: |
+          python3 - <<'EOF'
+          import re, subprocess
+          MISE, FRAIS = 10.0, 0.01
+
+          def git(*args):
+              return subprocess.check_output(("git",) + args, text=True)
+
+          ouverts, derniers, clos, debut, date = {}, {}, [], None, None
+          for ligne in git("log", "--reverse", "--format=%H %cs", "--", "SIGNAUX.md").splitlines():
+              commit, date = ligne.split()
+              debut = debut or date
+              for l in git("show", commit + ":SIGNAUX.md").splitlines():
+                  m = re.match(r"\| (\w+) \| ([\d.]+) € \| (Acheter|Vendre|Attendre)([^|]*)\|", l)
+                  if not m:
+                      continue
+                  sym, prix, signal, reste = m.group(1), float(m.group(2)), m.group(3), m.group(4)
+                  if prix <= 0:
+                      continue
+                  derniers[sym] = prix
+                  if signal == "Acheter" and sym not in ouverts and "peu échangé" not in reste:
+                      ouverts[sym] = (date, prix)
+                  elif signal == "Vendre" and sym in ouverts:
+                      d, achat = ouverts.pop(sym)
+                      clos.append((sym, d, achat, date, prix))
+
+          def gain(achat, vente):
+              return MISE * (1 - FRAIS) ** 2 * vente / achat - MISE
+
+          g_clos = [gain(c[2], c[4]) for c in clos]
+          g_ouv = [gain(a, derniers[s]) for s, (d, a) in ouverts.items()]
+          total, investi = sum(g_clos) + sum(g_ouv), MISE * (len(clos) + len(ouverts))
+          out = ["# Portefeuille fictif", "",
+                 "Du %s au %s. %.0f € fictifs par achat, 1 %% de frais à l'achat et à la vente." % (debut, date, MISE), "",
+                 "**Résultat total : %+.2f € pour %.0f € misés au total**" % (total, investi), "",
+                 "- Ventes faites : %d, dont %d gagnantes, soit %+.2f €" % (len(clos), sum(g > 0 for g in g_clos), sum(g_clos)),
+                 "- Positions encore ouvertes : %d, soit %+.2f € au dernier prix" % (len(ouverts), sum(g_ouv)),
+                 "", "## Ouvertes", "", "| Token | Acheté le | Achat | Actuel | Résultat |", "|---|---|---|---|---|"]
+          out += ["| %s | %s | %.4f | %.4f | %+.2f € |" % (s, d, a, derniers[s], gain(a, derniers[s])) for s, (d, a) in ouverts.items()]
+          out += ["", "## Vendues", "", "| Token | Achat | Vente | Résultat |", "|---|---|---|---|"]
+          out += ["| %s | %s à %.4f | %s à %.4f | %+.2f € |" % (s, d, a, d2, v, gain(a, v)) for s, d, a, d2, v in clos]
+          open("SUIVI.md", "w").write("\n".join(out) + "\n")
+          EOF
+      - name: Enregistrer
+        run: |
+          git config user.name "robot"
+          git config user.email "robot@users.noreply.github.com"
+          git add SUIVI.md
+          git diff --cached --quiet || (git commit -m "Suivi du portefeuille" && git pull --rebase && git push)
