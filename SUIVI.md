@@ -1,20 +1,23 @@
 # Portefeuille fictif
 
-Du 2026-12-25 au 2026-12-29. 10 € fictifs par achat, 1 % de frais à l'achat et à la vente.
+Du 2026-12-25 au 2026-12-30. 10 € fictifs par achat, 1 % de frais à l'achat et à la vente.
 
-**Résultat total : -1.73 € pour 60 € misés au total**
+**Résultat total : -1.59 € pour 90 € misés au total**
 
 - Ventes faites : 2, dont 0 gagnantes, soit -0.69 €
-- Positions encore ouvertes : 4, soit -1.05 € au dernier prix
+- Positions encore ouvertes : 7, soit -0.90 € au dernier prix
 
 ## Ouvertes
 
 | Token | Acheté le | Achat | Actuel | Résultat |
 |---|---|---|---|---|
-| OG | 2026-12-25 | 1.4374 | 1.3723 | -0.64 € |
-| AM | 2026-12-26 | 0.0579 | 0.0597 | +0.11 € |
-| CITY | 2026-12-28 | 0.1769 | 0.1774 | -0.17 € |
-| AVL | 2026-12-29 | 0.0355 | 0.0350 | -0.34 € |
+| OG | 2026-12-25 | 1.4374 | 1.4287 | -0.26 € |
+| AM | 2026-12-26 | 0.0579 | 0.0608 | +0.29 € |
+| CITY | 2026-12-28 | 0.1769 | 0.1780 | -0.14 € |
+| AVL | 2026-12-29 | 0.0355 | 0.0355 | -0.20 € |
+| PSG | 2026-12-30 | 0.2476 | 0.2476 | -0.20 € |
+| OM | 2026-12-30 | 0.0746 | 0.0746 | -0.20 € |
+| BENFICA | 2026-12-30 | 0.0559 | 0.0559 | -0.20 € |
 
 ## Vendues
 
